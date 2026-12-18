@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04141f">
 <title>Pothole Watch</title>
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.webgpu.min.js"></script>
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#000;color:#e6f6ff;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -50,23 +50,26 @@ p{color:#8fb3c2}.warn{color:#f59e0b}
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
-const SZ=640,cv=$('cv'),ctx=cv.getContext('2d'),vid=$('vid');
-const pc=document.createElement('canvas');pc.width=pc.height=SZ;
-const pctx=pc.getContext('2d',{willReadFrequently:true});
-const VEH=[2,3,5,7],NAMES={2:'Car',3:'Motorcycle',5:'Bus',7:'Truck'};
-let sessP=null,sessC=null,stream=null,running=false,pots=[],cars=[],muted=false,pos=null,audio=null,wake=null;
-let lastAlert=0,lastLog=0,alertUntil=0,log=[];
+const cv=$('cv'),ctx=cv.getContext('2d'),vid=$('vid');
+let CFG={model:'best.onnx',size:640,classes:['pothole']},SZ=640,pc=null,pctx=null;
+let sess=null,provider='wasm',stream=null,running=false,dets=[],muted=false,pos=null,audio=null,wake=null;
+let lastAlert=0,lastLog=0,alertUntil=0,log=[],ms=0;
 const status=t=>$('status').textContent=t;
+const isPot=d=>/pothole/i.test(CFG.classes[d.cls]||'');
+const nameOf=d=>{const n=CFG.classes[d.cls]||'object';return n.charAt(0).toUpperCase()+n.slice(1)};
 
-async function loadModels(){
-  if(typeof ort==='undefined'){status('Runtime not loaded');$('note').textContent='The model runtime did not download. Check your connection.';return false}
+async function loadConfig(){
+  try{const r=await fetch('config.json',{cache:'no-cache'});if(r.ok){const c=await r.json();if(c&&c.model&&c.size&&Array.isArray(c.classes))CFG=c}}catch(e){}
+  SZ=CFG.size;pc=document.createElement('canvas');pc.width=pc.height=SZ;pctx=pc.getContext('2d',{willReadFrequently:true});
+}
+const makeSession=eps=>ort.InferenceSession.create(CFG.model,{executionProviders:eps});
+async function loadModel(){
+  if(typeof ort==='undefined'){$('note').textContent='The model runtime did not download. Check your connection.';return false}
   if(location.protocol==='file:'){$('note').textContent='Opened as a local file. Host the folder on a website (for example Netlify or GitHub Pages) instead.';return false}
-  ort.env.wasm.numThreads=1;
-  try{sessP=await ort.InferenceSession.create('best.onnx',{executionProviders:['wasm']})}
-  catch(e){$('note').textContent='Pothole model error: '+(e&&e.message?e.message:e);return false}
-  try{sessC=await ort.InferenceSession.create('cars.onnx',{executionProviders:['wasm']});$('note').textContent=''}
-  catch(e){sessC=null;$('note').textContent='cars.onnx not found, so only potholes will be detected.'}
-  return true;
+  await loadConfig();ort.env.wasm.numThreads=1;
+  const tries=('gpu' in navigator)?[['webgpu','wasm'],['wasm']]:[['wasm']];let err=null;
+  for(const eps of tries){try{sess=await makeSession(eps);provider=eps[0];return true}catch(e){err=e}}
+  $('note').textContent='Model error: '+(err&&err.message?err.message:err);return false;
 }
 function letterbox(){
   const W=vid.videoWidth,H=vid.videoHeight,r=Math.min(SZ/W,SZ/H),nw=Math.round(W*r),nh=Math.round(H*r),px=(SZ-nw)/2,py=(SZ-nh)/2;
@@ -75,18 +78,26 @@ function letterbox(){
   for(let i=0;i<N;i++){f[i]=d[i*4]/255;f[N+i]=d[i*4+1]/255;f[2*N+i]=d[i*4+2]/255}
   return{f,r,px,py,W,H};
 }
-async function infer(s,L){const res=await s.run({[s.inputNames[0]]:new ort.Tensor('float32',L.f,[1,3,SZ,SZ])});return res[s.outputNames[0]].data}
+async function infer(L){const res=await sess.run({[sess.inputNames[0]]:new ort.Tensor('float32',L.f,[1,3,SZ,SZ])});return res[sess.outputNames[0]].data}
 function mkBox(L,cx,cy,w,h){
   let x=(cx-w/2-L.px)/L.r,y=(cy-h/2-L.py)/L.r,bw=w/L.r,bh=h/L.r;
   x=Math.max(0,x);y=Math.max(0,y);bw=Math.min(bw,L.W-x);bh=Math.min(bh,L.H-y);
   return bw>2&&bh>2?{x,y,w:bw,h:bh}:null;
 }
 function iou(a,b){const x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y),x2=Math.min(a.x+a.w,b.x+b.w),y2=Math.min(a.y+a.h,b.y+b.h);const i=Math.max(0,x2-x1)*Math.max(0,y2-y1);return i/(a.w*a.h+b.w*b.h-i||1)}
-function nms(c,max){c.sort((a,b)=>b.conf-a.conf);const k=[];for(const d of c){if(k.length>=max)break;if(k.every(m=>iou(m,d)<.45))k.push(d)}return k}
-function decP(o,L){const A=o.length/5,c=[];for(let i=0;i<A;i++){const s=o[4*A+i];if(s<.35)continue;const b=mkBox(L,o[i],o[A+i],o[2*A+i],o[3*A+i]);if(b)c.push({...b,conf:s})}return nms(c,5)}
-function decC(o,L){const A=o.length/84,c=[];for(let i=0;i<A;i++){let bs=0,bc=-1;for(const k of VEH){const s=o[(4+k)*A+i];if(s>bs){bs=s;bc=k}}if(bs<.4)continue;const b=mkBox(L,o[i],o[A+i],o[2*A+i],o[3*A+i]);if(b)c.push({...b,conf:bs,cls:bc})}return nms(c,8)}
+function nms(c,max){c.sort((a,b)=>b.conf-a.conf);const k=[];for(const d of c){if(k.length>=max)break;if(k.every(m=>m.cls!==d.cls||iou(m,d)<.45))k.push(d)}return k}
+function decode(o,L){
+  const NC=CFG.classes.length,A=o.length/(4+NC),c=[];
+  if(!Number.isInteger(A))throw new Error('Model output does not match config.json');
+  const potCls=CFG.classes.map(n=>/pothole/i.test(n));
+  for(let i=0;i<A;i++){
+    let bs=0,bc=0;for(let k=0;k<NC;k++){const s=o[(4+k)*A+i];if(s>bs){bs=s;bc=k}}
+    if(bs<(potCls[bc]?.35:.45))continue;
+    const b=mkBox(L,o[i],o[A+i],o[2*A+i],o[3*A+i]);if(b)c.push({...b,conf:bs,cls:bc});
+  }
+  return nms(c,12);
+}
 const zone=d=>{const v=(d.y+d.h)/vid.videoHeight;return v>.75?'close':v>.6?'mid':'far'};
-
 function drawBox(d,col,t){
   ctx.strokeStyle=col;ctx.strokeRect(d.x,d.y,d.w,d.h);
   const fs=Math.max(14,cv.width/50);ctx.font='bold '+fs+'px system-ui';
@@ -98,8 +109,7 @@ function draw(){
   if(vid.videoWidth){
     if(cv.width!==vid.videoWidth){cv.width=vid.videoWidth;cv.height=vid.videoHeight}
     ctx.drawImage(vid,0,0);ctx.lineWidth=Math.max(3,cv.width/300);
-    for(const d of cars)drawBox(d,'#22d3ee',NAMES[d.cls]+' '+Math.round(d.conf*100)+'%');
-    for(const d of pots)drawBox(d,'#f59e0b','Pothole '+zone(d)+' '+Math.round(d.conf*100)+'%');
+    for(const d of dets){const p=isPot(d);drawBox(d,p?'#f59e0b':'#22d3ee',(p?'Pothole '+zone(d):nameOf(d))+' '+Math.round(d.conf*100)+'%')}
   }
   requestAnimationFrame(draw);
 }
@@ -110,10 +120,10 @@ function alertNow(msg){
   if(now-lastAlert>3000){lastAlert=now;beep();speak(msg)}
 }
 function evaluate(L){
-  const W=L.W,H=L.H;let msg='';
+  const W=L.W,H=L.H,pots=dets.filter(isPot),cars=dets.filter(d=>!isPot(d));let msg='';
   if(pots.some(d=>(d.y+d.h)/H>.72&&Math.abs(d.x+d.w/2-W/2)<W*.3))msg='Pothole ahead';
   else if(cars.some(d=>Math.abs(d.x+d.w/2-W/2)<W*.2&&d.w/W>.4))msg='Car close ahead';
-  $('counts').textContent='Potholes '+pots.length+'  Vehicles '+cars.length;
+  $('counts').textContent='Potholes '+pots.length+'  Vehicles '+cars.length+'  '+Math.round(ms)+' ms';
   if(msg)alertNow(msg);else if(Date.now()>alertUntil)$('alert').hidden=true;
   if(pots.length&&pots[0].conf>=.5&&Date.now()-lastLog>4000)logPothole(pots[0]);
 }
@@ -137,13 +147,16 @@ async function loop(){
   while(running){
     try{
       if(vid.videoWidth){
-        const L=letterbox();
-        pots=decP(await infer(sessP,L),L);
-        cars=sessC?decC(await infer(sessC,L),L):[];
+        const L=letterbox(),t0=performance.now();
+        dets=decode(await infer(L),L);
+        ms=ms?ms*.8+(performance.now()-t0)*.2:performance.now()-t0;
         evaluate(L);
       }
-    }catch(e){status('Error: '+(e&&e.message?e.message:e));stopAll();return}
-    await new Promise(r=>setTimeout(r,30));
+    }catch(e){
+      if(provider==='webgpu'){provider='wasm';try{sess=await makeSession(['wasm']);continue}catch(e2){e=e2}}
+      status('Error: '+(e&&e.message?e.message:e));stopAll();return;
+    }
+    await new Promise(r=>setTimeout(r,0));
   }
 }
 function stopAll(){
@@ -152,9 +165,10 @@ function stopAll(){
   $('bar').hidden=true;$('alert').hidden=true;$('intro').hidden=false;$('start').disabled=false;
 }
 $('start').onclick=async()=>{
-  $('start').disabled=true;$('note').textContent='Loading models...';
+  $('start').disabled=true;$('note').textContent='Loading model...';
   try{audio=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
-  if(!await loadModels()){$('start').disabled=false;return}
+  if(!await loadModel()){$('start').disabled=false;return}
+  $('note').textContent='';
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false})}
   catch(e){$('note').textContent='Camera is blocked. Allow camera access in your browser settings and try again.';$('start').disabled=false;return}
   vid.srcObject=stream;await vid.play();
