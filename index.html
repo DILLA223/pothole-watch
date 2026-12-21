@@ -26,6 +26,27 @@ p{color:#8fb3c2}.warn{color:#f59e0b}
 .row{display:grid;grid-template-columns:96px 1fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #12485c;font-size:13px}
 .row img{width:96px;height:54px;object-fit:cover;border-radius:4px;background:#000}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.pn{background:#07202e;border:1px solid #12485c;border-radius:10px;padding:12px;margin-bottom:12px}
+.pn h3{margin:0 0 10px;font-size:14px;color:#22d3ee}
+label.btn{display:inline-block;font-weight:600;color:#e6f6ff;background:#0b2a3b;border:1px solid #22d3ee;border-radius:10px;padding:12px 18px;min-height:48px;cursor:pointer}
+input[type=file]{display:none}
+.dmg{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center}
+#crop{width:110px;height:84px;background:#000;border:1px solid #22d3ee;border-radius:6px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 10px}dt{color:#8fb3c2}dd{margin:0;font-weight:600}
+.badge{display:inline-block;border-radius:99px;padding:1px 12px;font-size:13px;font-weight:700;color:#fff}
+.High,.Severe{background:#dc2626}.Moderate{background:#d97706}.Low{background:#16a34a}
+.sum{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#donut{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;background:#12485c}
+#donut div{width:90px;height:90px;border-radius:50%;background:#07202e;display:grid;place-items:center;text-align:center;font-size:12px;color:#8fb3c2}
+#donut b{display:block;font-size:22px;color:#e6f6ff}
+.leg{display:grid;gap:5px;flex:1;min-width:130px}.leg span{display:flex;justify-content:space-between;gap:10px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px}
+#photo{width:100%;border-radius:8px;margin:0 0 12px}
+#pnote{color:#f59e0b;min-height:22px;margin:0 0 8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;margin-bottom:10px}
+.stats div{background:#04141f;border-radius:8px;padding:8px;text-align:center}
+.stats b{display:block;font-size:22px;color:#e6f6ff}.stats span{font-size:12px;color:#8fb3c2}
+#chart,#trail{width:100%;height:auto;display:block;border-radius:8px;margin-top:8px;background:#04141f}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -34,19 +55,43 @@ p{color:#8fb3c2}.warn{color:#f59e0b}
 <div id="hud"><span id="status">Ready</span><span id="counts"></span></div>
 <div id="alert" role="alert" hidden></div>
 <div id="bar" hidden>
-  <button id="mute">Sound on</button><button id="logbtn">Log</button><button id="stop">Stop</button>
+  <button id="mute">Sound on</button><button id="logbtn">Dashboard</button><button id="stop">Stop</button>
 </div>
 <div id="intro" class="sheet"><div>
   <h1>Pothole Watch</h1>
-  <p>Mount your phone on the dashboard facing the road. The app warns you about potholes ahead and cars that are close, using a beep and a spoken message.</p>
+  <p>Mount your phone on the dashboard facing the road. The app warns you about potholes ahead and cars that are close, using a beep and a spoken message. The dashboard shows damage analysis, road condition and inspection history, and can analyze photos.</p>
   <p class="warn">Fix the phone in a mount before driving and never touch it while the car is moving. This is a warning aid only. It can miss potholes and can flag things that are not potholes, so keep watching the road.</p>
-  <button id="start" class="go">Start</button>
+  <button id="start" class="go">Start driving</button> <button id="dash2">Dashboard and photos</button>
   <div id="note" role="status"></div>
 </div></div>
 <div id="logp" class="sheet" hidden><div>
-  <h2>Pothole log</h2>
-  <div class="acts"><button id="csv">Export CSV</button><button id="clear">Clear</button><button id="closelog" class="go">Close</button></div>
-  <div id="loglist"></div>
+  <h2>Dashboard</h2>
+  <div class="acts">
+    <label class="btn">Analyze a photo<input type="file" id="file" accept="image/*"></label>
+    <button id="csv">Export CSV</button><button id="clear">Clear history</button><button id="closelog" class="go">Close</button>
+  </div>
+  <div id="pnote" role="status"></div>
+  <canvas id="photo" hidden></canvas>
+  <div class="pn"><h3>Live data</h3>
+    <div class="stats">
+      <div><b id="sSpeed">-</b><span>km/h</span></div><div><b id="sDist">0.0</b><span>km driven</span></div>
+      <div><b id="sTime">00:00</b><span>time</span></div><div><b id="sPot">0</b><span>potholes logged</span></div>
+      <div><b id="sRate">-</b><span>per km</span></div>
+    </div>
+    <canvas id="chart" width="560" height="120"></canvas>
+    <canvas id="trail" width="560" height="220"></canvas>
+  </div>
+  <div class="pn"><h3>Damage analysis</h3>
+    <div class="dmg"><canvas id="crop" width="110" height="84"></canvas>
+      <dl><dt>Defect type</dt><dd id="dType">None yet</dd><dt>Confidence</dt><dd id="dConf">-</dd><dt>Size</dt><dd id="dSize">-</dd><dt>Severity</dt><dd id="dSev">-</dd></dl></div></div>
+  <div class="pn"><h3>Road condition summary</h3>
+    <div class="sum"><div id="donut"><div><span><b id="dmgPct">0%</b>Damaged</span></div></div>
+      <div class="leg">
+        <span><em><i class="dot" style="background:#16a34a"></i>Healthy</em><b id="pH">100%</b></span>
+        <span><em><i class="dot" style="background:#d97706"></i>Moderate</em><b id="pM">0%</b></span>
+        <span><em><i class="dot" style="background:#dc2626"></i>Severe</em><b id="pS">0%</b></span>
+      </div></div></div>
+  <div class="pn"><h3>Inspection history</h3><div id="loglist"></div></div>
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -71,9 +116,9 @@ async function loadModel(){
   for(const eps of tries){try{sess=await makeSession(eps);provider=eps[0];return true}catch(e){err=e}}
   $('note').textContent='Model error: '+(err&&err.message?err.message:err);return false;
 }
-function letterbox(){
-  const W=vid.videoWidth,H=vid.videoHeight,r=Math.min(SZ/W,SZ/H),nw=Math.round(W*r),nh=Math.round(H*r),px=(SZ-nw)/2,py=(SZ-nh)/2;
-  pctx.fillStyle='rgb(114,114,114)';pctx.fillRect(0,0,SZ,SZ);pctx.drawImage(vid,px,py,nw,nh);
+function letterbox(src,W,H){
+  const r=Math.min(SZ/W,SZ/H),nw=Math.round(W*r),nh=Math.round(H*r),px=(SZ-nw)/2,py=(SZ-nh)/2;
+  pctx.fillStyle='rgb(114,114,114)';pctx.fillRect(0,0,SZ,SZ);pctx.drawImage(src,px,py,nw,nh);
   const d=pctx.getImageData(0,0,SZ,SZ).data,N=SZ*SZ,f=new Float32Array(3*N);
   for(let i=0;i<N;i++){f[i]=d[i*4]/255;f[N+i]=d[i*4+1]/255;f[2*N+i]=d[i*4+2]/255}
   return{f,r,px,py,W,H};
@@ -121,33 +166,110 @@ function alertNow(msg){
 }
 function evaluate(L){
   const W=L.W,H=L.H,pots=dets.filter(isPot),cars=dets.filter(d=>!isPot(d));let msg='';
+  cond=condOf(pots,W,H);sample(pots.length);
   if(pots.some(d=>(d.y+d.h)/H>.72&&Math.abs(d.x+d.w/2-W/2)<W*.3))msg='Pothole ahead';
   else if(cars.some(d=>Math.abs(d.x+d.w/2-W/2)<W*.2&&d.w/W>.4))msg='Car close ahead';
   $('counts').textContent='Potholes '+pots.length+'  Vehicles '+cars.length+'  '+Math.round(ms)+' ms';
   if(msg)alertNow(msg);else if(Date.now()>alertUntil)$('alert').hidden=true;
-  if(pots.length&&pots[0].conf>=.5&&Date.now()-lastLog>4000)logPothole(pots[0]);
+  if(pots.length&&pots[0].conf>=.5&&Date.now()-lastLog>4000)record(vid,vid.videoWidth,vid.videoHeight,pots,true);
 }
 function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())}
-function logPothole(d){
+let cond={h:100,m:0,s:0},lastTop=null;
+const sevOf=(d,W,H)=>{const v=(d.w*d.h)/(W*H)*d.conf;return v>.04?'High':v>.015?'Moderate':'Low'};
+function condOf(pots,W,H){
+  const road=W*H*.5,sh={High:0,Moderate:0,Low:0};pots.forEach(d=>sh[sevOf(d,W,H)]+=d.w*d.h);
+  let s=Math.min(100,sh.High/road*300),m=Math.min(100-s,(sh.Moderate+sh.Low)/road*300);s=Math.round(s);m=Math.round(m);
+  return{h:100-s-m,m,s};
+}
+function topOf(pots,W,H){const rk={High:2,Moderate:1,Low:0};return [...pots].sort((a,b)=>rk[sevOf(b,W,H)]-rk[sevOf(a,W,H)]||b.conf-a.conf)[0]}
+function cropOf(src,d){const c=document.createElement('canvas');c.width=110;c.height=84;c.getContext('2d').drawImage(src,d.x,d.y,d.w,d.h,0,0,110,84);return c.toDataURL('image/jpeg',.7)}
+function record(src,W,H,pots,gps){
   lastLog=Date.now();
-  const t=document.createElement('canvas');t.width=160;t.height=90;t.getContext('2d').drawImage(vid,0,0,160,90);
-  log.unshift({t:stamp(),lat:pos?+pos.latitude.toFixed(6):null,lon:pos?+pos.longitude.toFixed(6):null,conf:+d.conf.toFixed(2),img:t.toDataURL('image/jpeg',.5)});
+  const d=topOf(pots,W,H),sev=sevOf(d,W,H);
+  const t=document.createElement('canvas');t.width=160;t.height=90;t.getContext('2d').drawImage(src,0,0,160,90);
+  lastTop={type:'Pothole',conf:d.conf,size:Math.round(d.w*d.h),sev,crop:cropOf(src,d)};
+  log.unshift({t:stamp(),lat:gps&&pos?+pos.latitude.toFixed(6):null,lon:gps&&pos?+pos.longitude.toFixed(6):null,conf:+d.conf.toFixed(2),sev:sev==='High'?'Severe':sev,size:lastTop.size,img:t.toDataURL('image/jpeg',.5)});
   log=log.slice(0,50);saveLog();
+  if(gps){session.logged++;if(pos)trackPots.push({lat:pos.latitude,lon:pos.longitude,sev})}
 }
 function saveLog(){try{localStorage.setItem('pw-log',JSON.stringify(log))}catch(e){}}
-function renderLog(){
-  const el=$('loglist');el.innerHTML='';
-  if(!log.length){el.innerHTML='<p>No potholes logged yet.</p>';return}
-  log.forEach(h=>{const r=document.createElement('div');r.className='row';
-    r.innerHTML='<img alt="" src="'+h.img+'"><span>'+h.t+'<br>'+(h.lat!==null?h.lat+', '+h.lon:'No GPS fix')+'<br>Confidence '+Math.round(h.conf*100)+'%</span>';el.appendChild(r)});
+let session={start:0,end:0,dist:0,last:null,logged:0},track=[],series=[],trackPots=[],lastSample=0;
+function hav(a,b){const t=x=>x*Math.PI/180,dLa=t(b.lat-a.lat),dLo=t(b.lon-a.lon),h=Math.sin(dLa/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dLo/2)**2;return 12742000*Math.asin(Math.sqrt(h))}
+function onPos(p){
+  const c=p.coords;pos=c;
+  if(c.accuracy&&c.accuracy>40)return;
+  const pt={lat:c.latitude,lon:c.longitude};
+  if(!session.last){session.last=pt;track.push(pt);return}
+  const d=hav(session.last,pt);
+  if(d>=4){session.dist+=d;session.last=pt;track.push(pt);if(track.length>2000)track.shift()}
 }
+function sample(n){
+  const now=Date.now();if(now-lastSample<1000)return;lastSample=now;
+  series.push({d:cond.s+cond.m,n});if(series.length>300)series.shift();
+}
+function drawChart(){
+  const c=$('chart'),x=c.getContext('2d'),W=c.width,H=c.height;
+  x.fillStyle='#04141f';x.fillRect(0,0,W,H);x.lineWidth=1;x.font='12px system-ui';
+  [0,50,100].forEach(v=>{const y=H-8-(H-20)*v/100;x.strokeStyle='#12485c';x.beginPath();x.moveTo(34,y);x.lineTo(W,y);x.stroke();x.fillStyle='#8fb3c2';x.fillText(v+'%',2,y+4)});
+  x.fillStyle='#8fb3c2';x.fillText('Damaged road, last '+series.length+' s',40,H-12-(H-20)*.5);
+  if(series.length<2)return;
+  x.strokeStyle='#22d3ee';x.lineWidth=2;x.beginPath();
+  series.forEach((p,i)=>{const px=34+(W-38)*i/(series.length-1),py=H-8-(H-20)*p.d/100;i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+}
+function drawTrail(){
+  const c=$('trail'),x=c.getContext('2d'),W=c.width,H=c.height;
+  x.fillStyle='#04141f';x.fillRect(0,0,W,H);
+  if(track.length<2){x.fillStyle='#8fb3c2';x.font='14px system-ui';x.fillText('Your route appears here once GPS shows movement.',16,H/2);return}
+  const k=Math.cos(track[0].lat*Math.PI/180);
+  const pts=track.map(p=>({x:p.lon*k,y:-p.lat})),pp=trackPots.map(p=>({x:p.lon*k,y:-p.lat,sev:p.sev}));
+  const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y),minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+  const pad=16,sc=Math.min((W-2*pad)/((maxx-minx)||1e-9),(H-2*pad)/((maxy-miny)||1e-9)),ox=(W-(maxx-minx)*sc)/2,oy=(H-(maxy-miny)*sc)/2;
+  const X=p=>ox+(p.x-minx)*sc,Y=p=>oy+(p.y-miny)*sc;
+  x.strokeStyle='#22d3ee';x.lineWidth=3;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(X(p),Y(p)):x.moveTo(X(p),Y(p)));x.stroke();
+  pp.forEach(p=>{x.fillStyle=p.sev==='High'?'#dc2626':p.sev==='Moderate'?'#d97706':'#16a34a';x.beginPath();x.arc(X(p),Y(p),6,0,7);x.fill()});
+  const e=pts[pts.length-1];x.fillStyle='#fff';x.beginPath();x.arc(X(e),Y(e),5,0,7);x.fill();
+}
+function renderLive(){
+  const p2=n=>String(n).padStart(2,'0');
+  $('sSpeed').textContent=pos&&pos.speed!=null&&!isNaN(pos.speed)?Math.round(pos.speed*3.6):'-';
+  $('sDist').textContent=(session.dist/1000).toFixed(1);
+  const sec=session.start?Math.floor(((running||!session.end?Date.now():session.end)-session.start)/1000):0;
+  $('sTime').textContent=p2(Math.floor(sec/60))+':'+p2(sec%60);
+  $('sPot').textContent=session.logged;
+  $('sRate').textContent=session.dist>=200?(session.logged/(session.dist/1000)).toFixed(1):'-';
+  drawChart();drawTrail();
+}
+function renderPanels(){
+  renderLive();
+  const t=lastTop;
+  $('dType').textContent=t?t.type:'None yet';$('dConf').textContent=t?(t.conf*100).toFixed(1)+'%':'-';
+  $('dSize').textContent=t?t.size.toLocaleString()+' px\u00b2':'-';
+  $('dSev').innerHTML=t?'<span class="badge '+t.sev+'">'+t.sev+'</span>':'-';
+  $('pS').textContent=cond.s+'%';$('pM').textContent=cond.m+'%';$('pH').textContent=cond.h+'%';$('dmgPct').textContent=(cond.s+cond.m)+'%';
+  $('donut').style.background='conic-gradient(#16a34a 0 '+cond.h+'%,#d97706 '+cond.h+'% '+(cond.h+cond.m)+'%,#dc2626 '+(cond.h+cond.m)+'% 100%)';
+}
+let cropFor=null;
+function renderCrop(){
+  const t=lastTop;if(!t||cropFor===t)return;cropFor=t;
+  const cc=$('crop').getContext('2d'),im=new Image();im.onload=()=>{cc.clearRect(0,0,110,84);cc.drawImage(im,0,0)};im.src=t.crop;
+}
+function renderList(){
+  const el=$('loglist');el.innerHTML='';
+  if(!log.length){el.innerHTML='<p>No inspections yet.</p>';return}
+  log.forEach(h=>{const r=document.createElement('div');r.className='row';
+    r.innerHTML='<img alt="" src="'+h.img+'"><span>'+h.t+'<br>'+(h.lat!=null?h.lat+', '+h.lon:'No GPS fix')+'<br>'+Math.round(h.conf*100)+'% '+(h.sev?'<span class="badge '+h.sev+'">'+h.sev+'</span>':'')+'</span>';el.appendChild(r)});
+}
+function renderDash(){renderPanels();renderCrop();renderList()}
+let listLen=-1;
+setInterval(()=>{if($('logp').hidden)return;renderPanels();renderCrop();if(log.length!==listLen||(log[0]&&log[0].t!==listTop)){listLen=log.length;listTop=log[0]&&log[0].t;renderList()}},700);
+let listTop='';
 try{const v=JSON.parse(localStorage.getItem('pw-log')||'[]');if(Array.isArray(v))log=v}catch(e){}
 
 async function loop(){
   while(running){
     try{
       if(vid.videoWidth){
-        const L=letterbox(),t0=performance.now();
+        const L=letterbox(vid,vid.videoWidth,vid.videoHeight),t0=performance.now();
         dets=decode(await infer(L),L);
         ms=ms?ms*.8+(performance.now()-t0)*.2:performance.now()-t0;
         evaluate(L);
@@ -160,7 +282,7 @@ async function loop(){
   }
 }
 function stopAll(){
-  running=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  session.end=Date.now();running=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   try{if(wake)wake.release()}catch(e){}
   $('bar').hidden=true;$('alert').hidden=true;$('intro').hidden=false;$('start').disabled=false;
 }
@@ -173,17 +295,41 @@ $('start').onclick=async()=>{
   catch(e){$('note').textContent='Camera is blocked. Allow camera access in your browser settings and try again.';$('start').disabled=false;return}
   vid.srcObject=stream;await vid.play();
   $('intro').hidden=true;$('bar').hidden=false;running=true;status('Watching the road');
-  try{navigator.geolocation.watchPosition(p=>pos=p.coords,()=>{},{enableHighAccuracy:true})}catch(e){}
+  session={start:Date.now(),end:0,dist:0,last:null,logged:0};track=[];series=[];trackPots=[];
+  try{navigator.geolocation.watchPosition(onPos,()=>{},{enableHighAccuracy:true})}catch(e){}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   draw();loop();
 };
 $('stop').onclick=()=>{stopAll();status('Stopped')};
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sound off':'Sound on';if(muted)try{speechSynthesis.cancel()}catch(e){}};
-$('logbtn').onclick=()=>{renderLog();$('logp').hidden=false};
+$('logbtn').onclick=()=>{renderDash();$('logp').hidden=false};
+$('dash2').onclick=()=>{renderDash();$('logp').hidden=false};
 $('closelog').onclick=()=>$('logp').hidden=true;
-$('clear').onclick=()=>{log=[];saveLog();renderLog()};
+$('clear').onclick=()=>{log=[];lastTop=null;cropFor=null;saveLog();renderDash()};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const msg=$('pnote');
+  if(running){msg.textContent='Stop the camera first, then analyze a photo.';return}
+  msg.textContent='Analyzing...';
+  if(!sess&&!await loadModel()){msg.textContent=$('note').textContent||'The model could not load.';return}
+  const img=new Image();
+  img.onload=async()=>{
+    try{
+      const W=img.naturalWidth,H=img.naturalHeight,L=letterbox(img,W,H),ds=decode(await infer(L),L),pots=ds.filter(isPot);
+      const c=$('photo'),k=Math.min(1,900/W);c.width=Math.round(W*k);c.height=Math.round(H*k);
+      const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);x.lineWidth=Math.max(2,c.width/250);
+      ds.forEach(d=>{x.strokeStyle=isPot(d)?'#f59e0b':'#22d3ee';x.strokeRect(d.x*k,d.y*k,d.w*k,d.h*k)});
+      c.hidden=false;cond=condOf(pots,W,H);
+      if(pots.length)record(img,W,H,pots,false);
+      msg.textContent=pots.length?pots.length+' pothole'+(pots.length>1?'s':'')+' found.':'No potholes found.';
+      renderDash();
+    }catch(err){msg.textContent='Could not analyze: '+(err&&err.message?err.message:err)}
+  };
+  img.onerror=()=>{msg.textContent='That file could not be read as an image.'};
+  img.src=URL.createObjectURL(f);
+};
 $('csv').onclick=()=>{
-  const rows=['time,latitude,longitude,confidence',...log.map(h=>[h.t,h.lat??'',h.lon??'',h.conf].join(','))];
+  const rows=['time,latitude,longitude,confidence,severity,size_px2',...log.map(h=>[h.t,h.lat??'',h.lon??'',h.conf,h.sev??'',h.size??''].join(','))];
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));a.download='potholes.csv';a.click();
 };
 </script>
